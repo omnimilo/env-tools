@@ -1,0 +1,1 @@
+idb3.004.l5å>:{"catalog_batch":{"Database":{"time_ns":1769264905711310497,"database_id":1,"database_name":"market_data","ops":[{"SoftDeleteDatabase":{"database_id":1,"database_name":"market_data","deletion_time":1769264905711310497,"hard_deletion_time":1769524105711309914}}]}},"sequence_number":8}

@@ -1,0 +1,101 @@
+services:
+  redis:
+    image: redis:latest
+    ports:
+      - "6379:6379"
+    container_name: dev-redis
+    volumes:
+      - ${DATA_PATH}/redis:/data
+    restart: always
+  pgsql:
+    image: postgres
+    restart: always
+    ports:
+      - "5432:5432"
+    container_name: dev-pgsql
+    shm_size: 128mb
+    environment:
+      POSTGRES_PASSWORD: 123123
+  adminer:
+    image: adminer
+    restart: always
+    ports:
+      - 8080:8080
+  mysql:
+    image: arm64v8/mysql:8.0
+    container_name: dev-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWD}
+    volumes:
+      - ./conf/mysql/mysql.cnf:/etc/mysql/conf.d/mysql.cnf:ro
+      - ./conf/mysql/mysqld.cnf:/etc/mysql/mysql.conf.d/mysqld.cnf:ro
+      - ${DATA_PATH}/mysql:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    restart: always
+  nats:
+    image: nats:latest
+    container_name: nats-core
+    ports:
+      - "4222:4222"   # 客户端
+      - "8222:8222"   # 监控
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/varz"]
+      interval: 10s
+      timeout: 2s
+      retries: 5
+    ulimits:            
+      nofile:
+        soft: 1048576
+        hard: 1048576
+  influxdb2:
+    image: influxdb:2
+    ports:
+      - 8086:8086
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME_FILE: /run/secrets/influxdb2-admin-username
+      DOCKER_INFLUXDB_INIT_PASSWORD_FILE: /run/secrets/influxdb2-admin-password
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN_FILE: /run/secrets/influxdb2-admin-token
+      DOCKER_INFLUXDB_INIT_ORG: docs
+      DOCKER_INFLUXDB_INIT_BUCKET: home
+    secrets:
+      - influxdb2-admin-username
+      - influxdb2-admin-password
+      - influxdb2-admin-token
+    volumes:
+      - ${DATA_PATH}/influxdb/data:/var/lib/influxdb2
+      - ${DATA_PATH}/influxdb/config:/etc/influxdb2
+  questdb:
+    image: questdb/questdb:latest
+    container_name: questdb
+    restart: unless-stopped
+    ports:
+      - "9000:9000"   # Web Console + HTTP API（建议只给反代/内网）
+      - "8812:8812"   # PostgreSQL wire protocol（业务侧查询常用）
+      - "9009:9009"   # InfluxDB Line Protocol (ILP) over TCP（高频写入常用）
+    volumes:
+      - questdb_data:/var/lib/questdb
+    environment:
+      - QDB_HTTP_BIND_TO=0.0.0.0:9000
+      - QDB_PG_BIND_TO=0.0.0.0:8812
+      - QDB_LINE_TCP_BIND_TO=0.0.0.0:9009
+      - QDB_HTTP_MIN_ENABLED=true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  questdb_data:
+
+secrets:
+  influxdb2-admin-username:
+    file: ./.env.influxdb2-admin-username
+  influxdb2-admin-password:
+    file: ./.env.influxdb2-admin-password
+  influxdb2-admin-token:
+    file: ./.env.influxdb2-admin-token
